@@ -1,3 +1,4 @@
+from env.physics_view import get_physics_sim_view
 from collections.abc import Sequence
 from copy import deepcopy
 import os
@@ -147,7 +148,7 @@ class CameraManager:
         """
         This method should be called after the simulation context is created.
         """
-        self.physics_sim_view = SimulationManager.get_physics_sim_view()
+        self.physics_sim_view = get_physics_sim_view()
         for env_id in range(self.num_envs):
             for camera_xform in self.cameras_xform[env_id]:
                 camera_xform.initialize(self.physics_sim_view)

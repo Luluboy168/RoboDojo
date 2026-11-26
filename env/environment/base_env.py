@@ -1,13 +1,17 @@
 from collections.abc import Sequence, Sequence as SequenceABC
+import os
 from typing import Any
 
 import gymnasium as gym
 from isaaclab.envs import DirectRLEnvCfg
 from isaaclab.scene import InteractiveSceneCfg
-from isaaclab_tasks.utils import parse_env_cfg  # this need dynamic import
+from isaaclab_tasks.utils.parse_cfg import parse_env_cfg  # this need dynamic import; the submodule path also loads when Kit leaves isaaclab_tasks.utils uninitialized (Isaac Sim 6)
 from isaacsim.core.utils.stage import get_current_stage
 from omegaconf import DictConfig, OmegaConf
-from omni.physx import acquire_physx_interface
+try:  # Isaac Sim 5
+    from omni.physx import acquire_physx_interface
+except ImportError:  # Isaac Sim 6 exposes the cached accessor only
+    from omni.physx import get_physx_interface as acquire_physx_interface
 
 from env.environment.isaac.isaac_rl_env import IsaacRLEnv
 from env.seeding import seed_everywhere
@@ -88,6 +92,48 @@ def _apply_render_settings(render_cfg, render_config, frequency_settings):
     carb_settings = dict(carb_settings)
     carb_settings.update(frequency_settings)
     render_cfg.carb_settings = carb_settings
+
+
+
+_RENDERING_MODES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "isaac", "rendering_modes")
+
+
+def _apply_render_settings_isaaclab3(render_config, frequency_settings):
+    """Apply the render config the way Isaac Lab 2.x's RenderCfg did, on Isaac Lab 3.
+
+    Isaac Lab 3 has no SimulationCfg.render and no rendering_mode presets; the presets are
+    vendored from Isaac Lab 2.3 (apps/rendering_modes) and applied first, then the named
+    settings, then the carb settings, in Isaac Lab 2.3's order.
+    """
+    import tomllib
+
+    import carb
+    from isaaclab_physx.renderers.isaac_rtx_renderer_cfg import IsaacRtxRendererGlobalSettingsCfg
+    from isaaclab_physx.renderers.isaac_rtx_renderer_utils import apply_isaac_rtx_global_settings
+
+    settings = carb.settings.get_settings()
+    rendering_mode = render_config.get("rendering_mode") or "balanced"
+    with open(os.path.join(_RENDERING_MODES_DIR, f"{rendering_mode}.kit"), "rb") as file:
+        preset = tomllib.load(file)
+
+    def flatten(prefix, node):
+        for key, value in node.items():
+            path = f"{prefix}/{key}"
+            if isinstance(value, dict):
+                yield from flatten(path, value)
+            else:
+                yield path, value
+
+    for path, value in flatten("", preset):
+        settings.set(path, value)
+
+    carb_settings = render_config.get("carb_settings") or {}
+    if isinstance(carb_settings, DictConfig):
+        carb_settings = OmegaConf.to_container(carb_settings, resolve=True)
+    carb_settings = dict(carb_settings)
+    carb_settings.update(frequency_settings)
+    named = {key: render_config[key] for key in _RENDER_KEYS if key != "rendering_mode"}
+    apply_isaac_rtx_global_settings(IsaacRtxRendererGlobalSettingsCfg(**named, carb_settings=carb_settings))
 
 
 class BaseEnv(gym.Env):
@@ -178,8 +224,12 @@ class BaseEnv(gym.Env):
             self.config.get("frequency_settings"),
         )
 
-        _apply_render_settings(self.sim_cfg.sim.render, render_config, frequency_settings)
-        _apply_physx_settings(self.sim_cfg.sim.physx, physx_config)
+        if hasattr(self.sim_cfg.sim, "physx"):  # Isaac Lab 2.x
+            _apply_render_settings(self.sim_cfg.sim.render, render_config, frequency_settings)
+            _apply_physx_settings(self.sim_cfg.sim.physx, physx_config)
+        else:  # Isaac Lab 3
+            _apply_render_settings_isaaclab3(render_config, frequency_settings)
+            _apply_physx_settings(self.sim_cfg.sim.physics, physx_config)
 
     def sim_step(self, render: bool = True):
         """
@@ -197,7 +247,9 @@ class BaseEnv(gym.Env):
         self.physics_interface.overwrite_gpu_setting(1)
 
         # expose physics context
-        self.physics_context = sim.sim.get_physics_context()
+        # Isaac Lab 3 dropped SimulationContext.get_physics_context(); nothing in RoboDojo reads it.
+        get_context = getattr(sim.sim, "get_physics_context", None)
+        self.physics_context = get_context() if get_context is not None else None
 
     def close(self):
         try:

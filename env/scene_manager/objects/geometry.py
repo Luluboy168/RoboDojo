@@ -1,3 +1,4 @@
+from env.physics_view import get_physics_sim_view
 import random
 
 from isaacsim.core.api.materials.physics_material import PhysicsMaterial
@@ -287,7 +288,7 @@ class GeometryObject(SingleGeometryPrim):
         return {"root_pose": root_pose}
 
     def initialize(self):
-        self.physics_sim_view = SimulationManager.get_physics_sim_view()
+        self.physics_sim_view = get_physics_sim_view()
         super().initialize(physics_sim_view=self.physics_sim_view)
 
     def hide_prim(self, prim_path: str):

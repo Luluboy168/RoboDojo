@@ -2,7 +2,16 @@ from collections.abc import Sequence
 
 from isaaclab.envs import DirectRLEnvCfg
 from isaaclab.scene import InteractiveSceneCfg
-from isaaclab.sim import PhysxCfg, SimulationCfg
+try:  # Isaac Lab 2.x
+    from isaaclab.sim import PhysxCfg, SimulationCfg
+
+    _PHYSICS_KWARGS = {"physx": PhysxCfg()}
+except ImportError:  # Isaac Lab 3: the PhysX config moved to isaaclab_physx and is passed as `physics`
+    from isaaclab.sim import SimulationCfg
+    from isaaclab_physx.physics import PhysxCfg
+
+    # Isaac Lab 3 changed this default to True; keep the Isaac Lab 2.x behavior.
+    _PHYSICS_KWARGS = {"physics": PhysxCfg(enable_external_forces_every_iteration=False)}
 from isaaclab.utils import configclass
 
 from env.environment.isaac.direct_rl_env import CustomDirectRLEnv
@@ -23,7 +32,7 @@ class IsaacRLEnvCfg(DirectRLEnvCfg):
     sim: SimulationCfg = SimulationCfg(
         device="cuda:0",
         gravity=(0.0, 0.0, -9.81),
-        physx=PhysxCfg(),
+        **_PHYSICS_KWARGS,
     )
 
 
@@ -37,7 +46,10 @@ class IsaacRLEnv(CustomDirectRLEnv):
 
     def _setup_scene(self):
         self.func["_setup_scene"](self)
-        self.scene.clone_environments(copy_from_source=True)
+        # Isaac Lab 3 clones when the InteractiveScene is built and has no clone_environments().
+        # RoboDojo runs one env on the CPU, where this call only copied env_0 onto itself.
+        if hasattr(self.scene, "clone_environments"):
+            self.scene.clone_environments(copy_from_source=True)
         self.func["_post_setup_scene"](self)
 
     def _get_observations(self):

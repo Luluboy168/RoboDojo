@@ -1,3 +1,4 @@
+from env.physics_view import get_physics_sim_view
 import random
 
 from isaaclab.sim.utils import find_global_fixed_joint_prim
@@ -230,7 +231,7 @@ class ArticulationObject(SingleArticulation):
         return modified_config
 
     def initialize(self):
-        self.physics_sim_view = SimulationManager.get_physics_sim_view()
+        self.physics_sim_view = get_physics_sim_view()
         super().initialize(physics_sim_view=self.physics_sim_view)
         self.upper_joint_positions = self.dof_properties["upper"].copy()
         self.lower_joint_positions = self.dof_properties["lower"].copy()

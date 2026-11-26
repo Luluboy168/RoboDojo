@@ -1,3 +1,4 @@
+from env.physics_view import get_physics_sim_view
 import random
 
 from isaacsim.core.prims.impl.single_prim_wrapper import _SinglePrimWrapper
@@ -76,7 +77,7 @@ class DynamicObject(_SinglePrimWrapper):
         super().__init__(view=self._xform_prim_view)
 
     def initialize(self):
-        self.physics_sim_view = SimulationManager.get_physics_sim_view()
+        self.physics_sim_view = get_physics_sim_view()
         super().initialize(physics_sim_view=self.physics_sim_view)
 
     def _find_first_mesh_in_hierarchy(self, prim_path: str) -> str | None:

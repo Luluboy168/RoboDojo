@@ -1,3 +1,4 @@
+from env.physics_view import get_physics_sim_view
 import random
 
 from isaacsim.core.api.materials.physics_material import PhysicsMaterial
@@ -235,7 +236,7 @@ class RigidObject(SingleRigidPrim, SingleGeometryPrim):
         self._apply_default_velocities()
 
     def initialize(self):
-        self.physics_sim_view = SimulationManager.get_physics_sim_view()
+        self.physics_sim_view = get_physics_sim_view()
         super().initialize(physics_sim_view=self.physics_sim_view)
 
     def _apply_default_velocities(self):

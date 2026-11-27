@@ -14,6 +14,7 @@ from pxr import Gf, Sdf, Usd, UsdGeom
 import torch
 
 from env.scene_manager.layout_manager import LayoutManager
+from env.scene_manager.objects.geometry import disable_physics_in_subtree
 
 
 class RigidObject(SingleRigidPrim, SingleGeometryPrim):
@@ -252,3 +253,4 @@ class RigidObject(SingleRigidPrim, SingleGeometryPrim):
         self._rigid_prim_view.set_visibilities([False])
         self._geometry_prim_view.set_visibilities([False])
         self.hide_prim(self._prim_path)
+        disable_physics_in_subtree(self.stage, self._prim_path)

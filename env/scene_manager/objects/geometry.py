@@ -13,8 +13,28 @@ import numpy as np
 from omegaconf import DictConfig
 import omni.kit.commands
 import omni.usd
-from pxr import Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
+from pxr import Gf, PhysxSchema, Sdf, Usd, UsdGeom, UsdPhysics, UsdShade
 import torch
+
+
+def disable_physics_in_subtree(stage, prim_path: str):
+    """Make a destroyed object inert: no collider, no gravity, no velocity anywhere under it.
+
+    The prim views' ``disable_collision()`` only edits the root prim, but RoboDojo's assets carry
+    their CollisionAPI on child meshes, so destroyed objects (kept on the stage on the CPU
+    pipeline) stayed in the scene as invisible bodies that still collide and fall.
+    """
+    root = stage.GetPrimAtPath(prim_path)
+    if not root or not root.IsValid():
+        return
+    for prim in Usd.PrimRange(root):
+        if prim.HasAPI(UsdPhysics.CollisionAPI):
+            UsdPhysics.CollisionAPI(prim).CreateCollisionEnabledAttr().Set(False)
+        if prim.HasAPI(UsdPhysics.RigidBodyAPI):
+            body = UsdPhysics.RigidBodyAPI(prim)
+            body.CreateVelocityAttr().Set(Gf.Vec3f(0.0, 0.0, 0.0))
+            body.CreateAngularVelocityAttr().Set(Gf.Vec3f(0.0, 0.0, 0.0))
+            PhysxSchema.PhysxRigidBodyAPI.Apply(prim).CreateDisableGravityAttr().Set(True)
 
 
 class GeometryObject(SingleGeometryPrim):
@@ -319,3 +339,4 @@ class GeometryObject(SingleGeometryPrim):
         self._geometry_prim_view.disable_collision()
         self._geometry_prim_view.set_visibilities([False])
         self.hide_prim(self._prim_path)
+        disable_physics_in_subtree(self.stage, self._prim_path)
